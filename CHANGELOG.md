@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.8 (2026-12-28) — GIS failure recovery
 
 - Propagate failed or incomplete GIS responses, invalidate ambiguous cached results, and return HTTP 502 when required geographic inputs are unavailable.
 
