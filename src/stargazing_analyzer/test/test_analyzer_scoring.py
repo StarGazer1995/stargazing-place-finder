@@ -605,13 +605,16 @@ class TestCountNearbyTowns:
 class TestFetchTownsData:
     """Test _fetch_towns_data error handling."""
 
-    def test_no_data_error_returns_empty(self, analyzer):
-        """When query_locations raises NoDataError, return []."""
-        from models import NoDataError
+    @pytest.mark.parametrize("error_name", ["NetworkError", "DataError", "NoDataError", "RuntimeError"])
+    def test_town_query_failure_propagates(self, analyzer, error_name):
+        """Unavailable town evidence must never be scored as an empty settlement map."""
+        import models
 
-        analyzer.mountain_finder.gis_service.query_locations.side_effect = NoDataError("no data")
-        result = analyzer._fetch_towns_data(MagicMock())
-        assert result == []
+        error_class = RuntimeError if error_name == "RuntimeError" else getattr(models, error_name)
+        failure = error_class("town query failed")
+        analyzer.mountain_finder.gis_service.query_locations.side_effect = failure
+        with pytest.raises(error_class, match="town query failed"):
+            analyzer._fetch_towns_data(MagicMock())
 
 
 class TestProcessOneLocation:

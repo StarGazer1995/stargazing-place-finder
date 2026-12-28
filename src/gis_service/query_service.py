@@ -12,7 +12,7 @@ from typing import Dict, List, Optional, Tuple
 import networkx as nx
 
 from stargazingplacefinder.config import StargazingConfig
-from stargazingplacefinder.models import LatLonBox, NetworkError
+from stargazingplacefinder.models import LatLonBox
 
 from .backends.elevation_backend import ElevationBackend
 from .backends.overpass_backend import OverpassBackend
@@ -105,7 +105,8 @@ class GisQueryService:
         if self._cache:
             cache_key = self._cache._make_key(
                 "postgis" if self.postgis_enabled else "overpass",
-                "query_locations",
+                # v1 entries may contain failures disguised as empty results.
+                "query_locations:v2",
                 bbox_tuple,
                 location_type,
                 filters,
@@ -122,17 +123,8 @@ class GisQueryService:
             results = self._postgis.query_locations_in_bbox(lon_min, lat_min, lon_max, lat_max, location_type, filters)
         else:
             logger.info("Querying %s via Overpass: %s", location_type, bbox_tuple)
-            try:
-                results = self._overpass.query_locations_in_bbox(
-                    lon_min, lat_min, lon_max, lat_max, location_type, filters
-                )
-            except NetworkError:
-                logger.warning(
-                    "Overpass query failed for %s in %s — returning empty result",
-                    location_type,
-                    bbox_tuple,
-                )
-                results = []
+            # Failures propagate to the caller and never enter the success cache.
+            results = self._overpass.query_locations_in_bbox(lon_min, lat_min, lon_max, lat_max, location_type, filters)
 
         if cache_key and self._cache:
             self._cache.set(cache_key, results)

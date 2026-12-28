@@ -12,7 +12,7 @@ from typing import Dict, List, Optional, Tuple
 
 import requests
 
-from stargazingplacefinder.models import NetworkError
+from stargazingplacefinder.models import DataError, NetworkError
 
 logger = logging.getLogger(__name__)
 
@@ -136,7 +136,7 @@ class OverpassBackend:
         向 Overpass API 发送 POST 请求，多 URL 轮询 + 自动重试。
 
         先尝试主 URL（含重试），失败后逐个尝试备用 URL。
-        受 total_timeout 约束，超时后直接放弃返回空列表。
+        受 total_timeout 约束，失败后抛出 NetworkError；不完整响应抛出 DataError。
         """
         started_at = time.time()
 
@@ -178,7 +178,14 @@ class OverpassBackend:
                         },
                     )
                     resp.raise_for_status()
-                    elements = resp.json().get("elements", [])
+                    payload = resp.json()
+                    if (
+                        not isinstance(payload, dict)
+                        or payload.get("remark")
+                        or not isinstance(payload.get("elements"), list)
+                    ):
+                        raise DataError(f"Overpass returned incomplete or invalid {data_type} data")
+                    elements = payload["elements"]
                     logger.info(
                         "%sOverpass %s at %s: found %d",
                         prefix,

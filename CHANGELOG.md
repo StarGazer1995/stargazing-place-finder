@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.8 (2026-12-28) — GIS failure recovery
+
+- Propagate failed or incomplete GIS responses, invalidate ambiguous cached results, and return HTTP 502 when required geographic inputs are unavailable.
+
 ## 0.9.7 (2026-11-13) — Observing workspaces and readable map popups
 
 - Make place/sky workspace activation mutually exclusive, add direct area selection, and preserve selections through cancellation, bounded waits and retries.

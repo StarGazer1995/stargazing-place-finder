@@ -257,12 +257,8 @@ class StargazingLocationAnalyzer:
         return all_locations
 
     def _fetch_towns_data(self, bbox: LatLonBox) -> List[Dict]:
-        """Fetch towns data for town density computation (optional)."""
-        try:
-            return self.mountain_finder.gis_service.query_locations(bbox, "town")
-        except Exception as e:
-            logger.warning("Failed to fetch towns data: %s", e)
-            return []
+        """Fetch required town evidence; an unavailable source is not an empty map."""
+        return self.mountain_finder.gis_service.query_locations(bbox, "town")
 
     def _batch_light_pollution(
         self,

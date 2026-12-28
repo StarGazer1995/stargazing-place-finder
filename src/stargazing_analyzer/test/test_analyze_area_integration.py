@@ -16,6 +16,7 @@ import pytest
 
 from models import (
     LatLonBox,
+    NetworkError,
     Observatory,
     Peak,
     StargazingLocation,
@@ -243,3 +244,21 @@ class TestAnalyzeAreaPipeline:
         results = analyzer.analyze_area(bbox, max_locations=10)
         for loc in results:
             assert loc.location_type in ("mountain_peak", "observatory", "viewpoint")
+
+
+@pytest.mark.parametrize("failed_type", ["find_peaks_in_area", "find_observatories_in_area", "find_viewpoints_in_area"])
+def test_partial_location_search_fails_instead_of_returning_incomplete_ranking(analyzer, bbox, failed_type):
+    getattr(analyzer.mountain_finder, failed_type).side_effect = NetworkError("location source unavailable")
+    with pytest.raises(NetworkError, match="location source unavailable"):
+        analyzer.analyze_area(bbox)
+    analyzer.road_checker.preload_network_for_bbox.assert_not_called()
+
+
+def test_town_failure_aborts_ranking_and_next_request_can_recover(analyzer, bbox):
+    analyzer.mountain_finder.gis_service.query_locations.side_effect = NetworkError("town source unavailable")
+    with pytest.raises(NetworkError, match="town source unavailable"):
+        analyzer.analyze_area(bbox)
+    analyzer.road_checker.preload_network_for_bbox.assert_not_called()
+    analyzer.mountain_finder.gis_service.query_locations.side_effect = None
+    analyzer.mountain_finder.gis_service.query_locations.return_value = []
+    assert analyzer.analyze_area(bbox)

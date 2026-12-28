@@ -12,7 +12,7 @@ import pytest
 import requests
 
 from gis_service.backends.overpass_backend import OVERPASS_FALLBACK_URLS, OverpassBackend
-from models import NetworkError
+from models import DataError, NetworkError
 
 
 class TestOverpassRequestExceptionHandling:
@@ -124,3 +124,27 @@ class TestOverpassTotalTimeout:
 
         with pytest.raises(NetworkError, match="all URLs exhausted"):
             backend._request("[out:json];node;out;", "test")
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {},
+        [],
+        {"elements": None},
+        {"elements": {}},
+        {"elements": [], "remark": "runtime error: timeout"},
+        {"elements": [{"id": 1}], "remark": "out of memory"},
+    ],
+)
+def test_incomplete_http_success_is_not_accepted_as_query_success(payload):
+    with patch("gis_service.backends.overpass_backend.requests.post") as post:
+        post.return_value.json.return_value = payload
+        with pytest.raises(DataError, match="incomplete or invalid"):
+            OverpassBackend().query_locations_in_bbox(119, 30, 120, 31, "peak")
+
+
+def test_explicit_empty_elements_is_a_successful_query():
+    with patch("gis_service.backends.overpass_backend.requests.post") as post:
+        post.return_value.json.return_value = {"elements": []}
+        assert OverpassBackend().query_locations_in_bbox(119, 30, 120, 31, "peak") == []

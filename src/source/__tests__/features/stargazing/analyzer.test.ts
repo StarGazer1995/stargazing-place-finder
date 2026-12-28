@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest';
-import { buildAnalysisRequest } from '../../../js/features/stargazing/analyzer';
+import { describe, it, expect, vi } from 'vitest';
+import { analysisFailureMessage, buildAnalysisRequest } from '../../../js/features/stargazing/analyzer';
 
 // Minimal mock polygon (Leaflet-like getLatLngs)
 function mockPolygon(latlngs: Array<{ lat: number; lng: number }>) {
@@ -69,5 +69,23 @@ describe('buildAnalysisRequest', () => {
     expect(req.bbox.north).toBe(35);
     expect(req.bbox.west).toBe(115);
     expect(req.bbox.east).toBe(115);
+  });
+});
+
+
+describe('analysisFailureMessage', () => {
+  it('shows the actionable server message', async () => {
+    const response = { json: vi.fn().mockResolvedValue({ detail: { code: 'GIS_SOURCE_UNAVAILABLE', message: '数据暂不可用，请重试。' } }) } as unknown as Response;
+    expect(await analysisFailureMessage(response)).toBe('数据暂不可用，请重试。');
+  });
+
+  it.each([{}, null, { detail: 'private server details' }, { detail: { message: 7 } }])('uses a readable fallback for unexpected responses', async (payload) => {
+    const response = { json: vi.fn().mockResolvedValue(payload) } as unknown as Response;
+    expect(await analysisFailureMessage(response)).toBe('地点分析暂时无法完成，请稍后重试。');
+  });
+
+  it('handles a non-JSON gateway error', async () => {
+    const response = { json: vi.fn().mockRejectedValue(new Error('invalid JSON')) } as unknown as Response;
+    expect(await analysisFailureMessage(response)).toBe('地点分析暂时无法完成，请稍后重试。');
   });
 });
