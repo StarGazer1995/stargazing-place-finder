@@ -52,6 +52,18 @@ export function buildAnalysisRequest(
   };
 }
 
+/** Read a user-facing error without exposing the raw server response. */
+export async function analysisFailureMessage(response: Response): Promise<string> {
+  const fallback = '地点分析暂时无法完成，请稍后重试。';
+  try {
+    const payload = await response.json();
+    const detail = payload?.detail;
+    return typeof detail?.message === 'string' ? detail.message : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Main API call
 // ---------------------------------------------------------------------------
@@ -110,8 +122,7 @@ export async function analyzeStargazingArea(): Promise<void> {
     });
 
     if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(`API request failed: ${response.status} - ${errorText}`);
+      throw new Error(await analysisFailureMessage(response));
     }
 
     const result = await response.json();

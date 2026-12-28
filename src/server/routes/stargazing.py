@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 
 from light_pollution.public_api import _default_geotiff_path
 from stargazing_analyzer.stargazing_location_analyzer import analyze_stargazing_area
+from stargazingplacefinder.models import DataError, NetworkError
 
 logger = logging.getLogger(__name__)
 
@@ -173,6 +174,16 @@ async def _run_stargazing_analysis(
             network_type=network_type,
             db_config_path=db_config_path,
         )
+    except (NetworkError, DataError) as exc:
+        logger.warning("GIS analysis unavailable: %s", exc)
+        code = "GIS_SOURCE_UNAVAILABLE" if isinstance(exc, NetworkError) else "GIS_DATA_UNAVAILABLE"
+        raise HTTPException(
+            status_code=502,
+            detail={
+                "code": code,
+                "message": "地点或城镇数据暂时无法获取，本次分析未完成，请稍后重试。",
+            },
+        ) from exc
     except Exception as exc:
         logger.error("❌ Stargazing area analysis failed: %s", exc)
         raise HTTPException(status_code=500, detail=str(exc))

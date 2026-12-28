@@ -8,7 +8,7 @@ import pytest
 
 from gis_service.caching import GisQueryCache
 from gis_service.query_service import GisQueryService
-from stargazingplacefinder.models import LatLonBox
+from stargazingplacefinder.models import DataError, LatLonBox, NetworkError
 
 
 @pytest.fixture
@@ -120,3 +120,54 @@ def test_public_analyzer_rebind_closes_old_pool_and_queries_the_new_connection(s
     finally:
         api.reset_analyzer()
     pools[1].closeall.assert_called_once()
+
+
+@pytest.mark.parametrize("db_source", [None, "db"])
+@pytest.mark.parametrize("error_class", [NetworkError, DataError])
+def test_failed_query_is_not_cached_and_recovers(sources, db_source, error_class):
+    directory, pools, overpass = sources
+    service = GisQueryService(db_config={"host": db_source} if db_source else None)
+    query = service._postgis.query_locations_in_bbox if db_source else overpass
+    if db_source:
+        query = MagicMock()
+        service._postgis.query_locations_in_bbox = query
+    query.side_effect = [error_class("source unavailable"), [{"id": 7}]]
+    try:
+        with pytest.raises(error_class, match="source unavailable"):
+            service.query_locations(bbox())
+        assert service._cache._memory == {}
+        assert list(directory.glob("*.pkl")) == []
+        assert service.query_locations(bbox()) == [{"id": 7}]
+        assert service.query_locations(bbox()) == [{"id": 7}]
+        assert query.call_count == 2
+    finally:
+        service.close()
+
+
+def test_successful_empty_query_reuses_disk_cache(sources):
+    directory, pools, overpass = sources
+    overpass.return_value = []
+    for _ in range(2):
+        service = GisQueryService()
+        try:
+            assert service.query_locations(bbox()) == []
+        finally:
+            service.close()
+    overpass.assert_called_once()
+
+
+@pytest.mark.parametrize("legacy_result", [[], [{"id": "possibly-incomplete"}]])
+def test_old_success_ambiguous_cache_is_ignored(sources, legacy_result):
+    directory, pools, overpass = sources
+    cache = GisQueryCache()
+    bounds = bbox()
+    key = cache._make_key(
+        "overpass", "query_locations", (bounds.south, bounds.west, bounds.north, bounds.east), "peak", None
+    )
+    cache.set(key, legacy_result)
+    service = GisQueryService()
+    try:
+        assert service.query_locations(bounds) == overpass.return_value
+        overpass.assert_called_once()
+    finally:
+        service.close()

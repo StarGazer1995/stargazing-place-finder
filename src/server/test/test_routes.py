@@ -113,3 +113,27 @@ class TestStargazingRoute:
             },
         )
         assert response.status_code == 200
+
+
+@pytest.mark.parametrize("method", ["get", "post"])
+@pytest.mark.parametrize(
+    "error_class,code", [("NetworkError", "GIS_SOURCE_UNAVAILABLE"), ("DataError", "GIS_DATA_UNAVAILABLE")]
+)
+def test_gis_failure_is_structured_and_retry_can_return_true_empty(client, method, error_class, code):
+    import models
+
+    body = {"bbox": {"south": 39.9, "west": 116.3, "north": 40.0, "east": 116.5}}
+    kwargs = {"json": body} if method == "post" else {"params": body["bbox"]}
+    with patch(
+        "server.routes.stargazing.analyze_stargazing_area",
+        side_effect=getattr(models, error_class)("source unavailable"),
+    ):
+        response = getattr(client, method)("/api/analyze_stargazing_area", **kwargs)
+    assert response.status_code == 502
+    assert response.json()["detail"]["code"] == code
+    assert "重试" in response.json()["detail"]["message"]
+    assert "locations" not in response.json()
+    recovered = getattr(client, method)("/api/analyze_stargazing_area", **kwargs)
+    assert recovered.status_code == 200
+    assert recovered.json()["locations"] == []
+    assert recovered.json()["success"] is True
